@@ -1,3 +1,4 @@
 pb_data/
 /data/vectordb/
 sketches/
+.env
