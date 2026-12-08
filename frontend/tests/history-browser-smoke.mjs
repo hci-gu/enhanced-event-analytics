@@ -28,7 +28,7 @@ let detailStatus = 200
 let stream
 let analysisRequests = 0
 let listRequests = []
-let searchQuery
+let searchQueries = []
 const server = createServer(async (request, response) => {
   const url = new URL(request.url, 'http://localhost')
   const json = (body, status = 200) => {
@@ -40,8 +40,9 @@ const server = createServer(async (request, response) => {
   if (url.pathname === '/api/analyses/search' && request.method === 'POST') {
     let body = ''
     for await (const chunk of request) body += chunk
-    searchQuery = JSON.parse(body).query
-    return json({ items: searchQuery === 'vatten' ? [records[29], records[26]] : [] })
+    const query = JSON.parse(body).query
+    searchQueries.push(query)
+    return json({ items: query === 'vatten' ? [records[29], records[26]] : [] })
   }
   if (url.pathname === '/api/analyses') {
     listRequests.push(Object.fromEntries(url.searchParams))
@@ -83,13 +84,40 @@ try {
     const errors = []
     page.on('pageerror', (error) => errors.push(error.message))
     listRequests = []
+    searchQueries = []
     await page.goto(`http://127.0.0.1:${server.address().port}`)
     await page.locator('#homepage-title').waitFor()
     await page.waitForFunction(() => document.querySelectorAll('.history-event').length === 5)
     assert.equal(listRequests.at(-1).limit, '5')
     const search = page.getByRole('searchbox', { name: 'Sök händelser' })
+    await page.clock.install({ time: new Date('2026-10-16T10:00:00Z') })
+    await page.clock.pauseAt(new Date('2026-10-16T10:00:01Z'))
+    await search.fill('vat')
+    await page.clock.runFor(300)
+    await search.fill('vatten')
+    await page.clock.runFor(599)
+    assert.equal(await page.locator('.search-results').count(), 0)
+    assert.deepEqual(searchQueries, [])
+    const autoResponse = page.waitForResponse('**/api/analyses/search')
+    await page.clock.runFor(1)
+    await autoResponse
+    assert.deepEqual(searchQueries, ['vatten'])
+
+    await search.fill('avbryt')
+    await search.press('Escape')
+    await search.fill('rensa')
+    await search.fill('')
+    await page.clock.runFor(600)
+    assert.equal(await page.locator('.search-results').count(), 0)
+    assert.deepEqual(searchQueries, ['vatten'])
+
     await search.fill('ingen träff')
+    const manualResponse = page.waitForResponse('**/api/analyses/search')
     await search.press('Enter')
+    await manualResponse
+    await page.clock.runFor(600)
+    assert.deepEqual(searchQueries, ['vatten', 'ingen träff'])
+    await page.clock.resume()
     await page.getByText('inga sökresultat hittades', { exact: true }).waitFor()
     await search.press('Escape')
     assert.equal(await page.getByText('inga sökresultat hittades', { exact: true }).count(), 0)
@@ -97,7 +125,7 @@ try {
     await page.getByRole('button', { name: 'Sök', exact: true }).click()
     const matches = page.getByRole('list', { name: 'Sökresultat' })
     await matches.waitFor()
-    assert.equal(searchQuery, 'vatten')
+    assert.equal(searchQueries.at(-1), 'vatten')
     assert.deepEqual(await matches.getByRole('button').allTextContents(), ['Sparad händelse 30', 'Sparad händelse 27'])
     assert.ok((await matches.boundingBox()).x + (await matches.boundingBox()).width <= width)
     await matches.getByRole('button').first().focus()
