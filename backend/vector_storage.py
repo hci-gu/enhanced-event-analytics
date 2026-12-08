@@ -101,16 +101,27 @@ class VectorStorage:
             table.merge_insert("analysis_id").when_matched_update_all().when_not_matched_insert_all().execute(data)
         logger.info("LanceDB vector saved (analysis_id=%s)", analysis_id)
 
-    def search_owned(self, vector: list[float], created_by: str, limit: int) -> list[dict]:
+    def search_owned(self, vector: list[float], created_by: str, limit: int | None,
+                     *, max_distance: float | None = None) -> list[dict]:
         validate_owner(created_by)
         values = validate_vector(vector)
-        if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
+        if limit is not None and (isinstance(limit, bool) or not isinstance(limit, int) or limit < 1):
             raise ValueError("limit must be a positive integer")
+        owner_filter = f"created_by = '{created_by}'"
         with self.lock:
-            results = (self._require_table().search(values, vector_column_name="vector")
-                       .distance_type("cosine").bypass_vector_index()
-                       .where(f"created_by = '{created_by}'", prefilter=True)
-                       .select(["analysis_id"]).limit(limit).to_arrow().to_pylist())
+            table = self._require_table()
+            if limit is None:
+                # Rank all qualifying hits so unsaved or failed analyses cannot crowd out results.
+                limit = table.count_rows(owner_filter)
+                if limit == 0:
+                    return []
+            query = (table.search(values, vector_column_name="vector")
+                     .distance_type("cosine").bypass_vector_index()
+                     .where(owner_filter, prefilter=True)
+                     .select(["analysis_id", "_distance"]).limit(limit))
+            if max_distance is not None:
+                query = query.distance_range(upper_bound=max_distance)
+            results = query.to_arrow().to_pylist()
         return [{"analysis_id": row["analysis_id"], "distance": row["_distance"]} for row in results]
 
 

@@ -1,0 +1,89 @@
+import { useEffect, useRef, useState } from 'react'
+import type { FormEvent } from 'react'
+import { SessionExpiredError } from './auth'
+import { searchAnalyses } from './history'
+import type { HistoryEntry } from './history'
+
+type SearchState = { status: 'loading' | 'error' } | { status: 'complete'; items: HistoryEntry[] }
+
+export default function SearchWidget({ onOpen, onSessionExpired }: {
+  onOpen: (analysisId: string) => void; onSessionExpired: () => void
+}) {
+  const [query, setQuery] = useState('')
+  const [result, setResult] = useState<SearchState | null>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
+  const request = useRef<AbortController | null>(null)
+
+  useEffect(() => () => request.current?.abort(), [])
+
+  function closeResults() {
+    request.current?.abort()
+    request.current = null
+    setResult(null)
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!query.trim() || request.current) return
+    const controller = new AbortController()
+    request.current = controller
+    setResult({ status: 'loading' })
+    try {
+      const items = await searchAnalyses(query, controller.signal)
+      if (!controller.signal.aborted) setResult({ status: 'complete', items })
+    } catch (error) {
+      if (controller.signal.aborted) return
+      if (error instanceof SessionExpiredError) onSessionExpired()
+      else setResult({ status: 'error' })
+    } finally {
+      if (request.current === controller) request.current = null
+    }
+  }
+
+  const items = result?.status === 'complete' ? result.items : []
+  const message = result?.status === 'loading' ? 'Söker…'
+    : result?.status === 'error' ? 'Sökningen misslyckades. Försök igen.'
+      : result ? (items.length ? `Antal sökresultat: ${items.length}` : 'inga sökresultat hittades') : ''
+
+  return (
+    <div className="search-row" onBlur={(event) => {
+      if (!event.currentTarget.contains(event.relatedTarget)) closeResults()
+    }} onKeyDown={(event) => {
+      if (event.key === 'Escape' && result) {
+        event.preventDefault()
+        inputRef.current?.focus()
+        closeResults()
+      }
+    }}>
+      <form className="search-widget" role="search" onSubmit={(event) => void submit(event)}>
+        <button type="submit" className="search-submit" aria-label="Sök" disabled={!query.trim()}>
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <circle cx="10.5" cy="10.5" r="6.5" />
+            <path d="m16 16 5 5" />
+          </svg>
+        </button>
+        <input ref={inputRef} type="search" aria-label="Sök händelser" placeholder="Sök händelser…"
+          value={query} maxLength={256} onChange={(event) => {
+            closeResults()
+            setQuery(event.target.value)
+          }} />
+      </form>
+      <div className={result ? 'search-results' : 'visually-hidden'}>
+        <p role="status" className={items.length ? 'visually-hidden' : 'search-message'}>{message}</p>
+        {items.length > 0 && (
+          <ol aria-label="Sökresultat">
+            {items.map((item) => (
+              <li key={item.analysisId}>
+                <button type="button" onClick={() => {
+                  inputRef.current?.focus()
+                  closeResults()
+                  onOpen(item.analysisId)
+                }}>{item.title}</button>
+              </li>
+            ))}
+          </ol>
+        )}
+      </div>
+    </div>
+  )
+}

@@ -340,12 +340,10 @@ the analysis ID and reason/error type without vectors, source text, or tokens.
 There is no automatic retry queue or historical backfill. Writes to PocketBase and
 LanceDB are not atomic, so failures require later reconciliation or reanalysis.
 
-The internal `search_owned(vector, created_by, limit)` interface validates the user
-ID and prefilters that owner before exact cosine-distance search. It returns only
-analysis IDs and distances. No approximate index is created. Public search and
-retrieval endpoints and frontend integration are deferred; future text retrieval
-must independently verify PocketBase record ownership. Do not expose database
-files directly to users.
+The internal `search_owned` interface validates the user ID and prefilters that
+owner before exact cosine-distance search. It returns analysis IDs and distances.
+The search endpoint joins those hits to completed metadata read through PocketBase
+with the verified user's token.
 
 Back up the entire vector database directory and PocketBase's `pb_data/` together
 while the backend and PocketBase are stopped, or use coordinated filesystem
@@ -381,7 +379,7 @@ Restart PocketBase to apply `1792152000_enable_history.go` before using history.
 This enables owner-scoped reads of `Complete` records and adds an index on owner,
 status, creation time and record ID. Existing records are not rewritten.
 
-Both endpoints require the session cookie and refresh/verify it through PocketBase.
+These endpoints require the session cookie and refresh/verify it through PocketBase.
 Reads forward the verified user token, filter by that owner and `Complete` status,
 and return `Cache-Control: no-store`, including on errors.
 
@@ -395,12 +393,20 @@ and return `Cache-Control: no-store`, including on errors.
 - `GET /analyses/{analysis_id}` uses the backend UUID v4 and returns the metadata,
   `original_text`, workflow-keyed `predictions`, `dates`, `dates_error`, `location`, `location_error` and a workflow
   catalog. Unknown historical workflow IDs remain present. No generation runs.
+- `POST /analyses/search` accepts `{"query":"..."}` (1–256 characters after
+  trimming) and returns `{items}` with up to five matches in descending relevance.
+  Search compares normalized title words from PocketBase and the query embedding
+  against saved source vectors in LanceDB. It combines the stronger score with
+  a 15% bonus from the weaker score. The initial semantic cutoff requires cosine
+  similarity above 0.50. Ties favor newer analyses, then higher PocketBase IDs.
+  Records without a stored vector can match by title. An empty list means no
+  match passed the relevance filters.
 
 Missing, incomplete, unattributed or other users' records return 404 for details;
 list reads omit them. Storage failures return 503 without database details or tokens.
 Legacy records without finish times use creation time in the frontend. Persistence
 remains best effort: unsaved results cannot be recovered through these endpoints.
-Failed/processing history, full-text search and live cross-tab updates are not implemented.
+History and search expose completed analyses.
 
 ## Login and registration
 
@@ -443,8 +449,8 @@ verification, record writes remain best effort. Duplicate email returns 409;
 invalid registration returns 422. If the account was created but automatic login
 failed, the response has `detail.account_created: true` and the frontend switches
 to login without retrying registration. Logout clears only this browser's cookie;
-it does not revoke tokens on other devices. There is no password reset, OAuth,
-email verification, retrieval endpoint or per-user search feature yet.
+it does not revoke tokens on other devices. Password reset, OAuth and email
+verification remain planned.
 
 ## API
 
@@ -536,8 +542,8 @@ with its result discarded. Shutdown cancels queued work and waits for running
 embedding inference before releasing runtimes.
 
 The frontend accepts these completion fields but does not store or display them.
-Vector persistence, search-query embeddings, and related-event retrieval are
-future work. Document similarity quality requires separate evaluation.
+Analysis search embeds queries with the EmbeddingGemma 2 retrieval query prompt
+and compares them with the persisted document embeddings.
 
 ## Workflows
 
@@ -708,8 +714,8 @@ available for scripts and other clients, with the additional top-level `title` f
 Both analysis endpoints generate a fresh UUID v4 reference for each validated
 request, available in the `X-Analysis-ID` response header. The JSON endpoint's
 response body includes the title separately from category results. References are
-logged and stored in PocketBase when persistence is configured; the backend has
-no analysis retrieval endpoint yet. Stream metadata includes the same UUID as `analysis_id`.
+logged and stored in PocketBase when persistence is configured. Completed saved
+analyses can be reopened by UUID. Stream metadata includes the same UUID as `analysis_id`.
 
 `POST /analyze-event/stream` accepts the same `{ "text": "..." }` payload and
 returns `text/event-stream`. Input validation occurs before streaming (HTTP 422).
@@ -762,7 +768,7 @@ the hosting proxy as well. The frontend's `/api` prefix must be stripped.
 ## Verification
 
 ```powershell
-uv run --extra CPU python -m py_compile app.py serving.py auth.py history.py workflows.py locations.py embeddings.py persistence.py vector_storage.py
+uv run --extra CPU python -m py_compile app.py serving.py auth.py history.py search.py workflows.py locations.py embeddings.py persistence.py vector_storage.py
 uv run --extra CPU python -m pytest
 uv lock --check
 ```

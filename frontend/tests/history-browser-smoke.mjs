@@ -28,6 +28,7 @@ let detailStatus = 200
 let stream
 let analysisRequests = 0
 let listRequests = []
+let searchQuery
 const server = createServer(async (request, response) => {
   const url = new URL(request.url, 'http://localhost')
   const json = (body, status = 200) => {
@@ -36,6 +37,12 @@ const server = createServer(async (request, response) => {
   }
   if (url.pathname === '/api/auth/session') return json({ id: 'testuser0000001', email: 'user@example.com' })
   if (url.pathname === '/api/health') return json({ status: 'ok' })
+  if (url.pathname === '/api/analyses/search' && request.method === 'POST') {
+    let body = ''
+    for await (const chunk of request) body += chunk
+    searchQuery = JSON.parse(body).query
+    return json({ items: searchQuery === 'vatten' ? [records[29], records[26]] : [] })
+  }
   if (url.pathname === '/api/analyses') {
     listRequests.push(Object.fromEntries(url.searchParams))
     const start = Number(url.searchParams.get('cursor') || 0)
@@ -80,6 +87,24 @@ try {
     await page.locator('#homepage-title').waitFor()
     await page.waitForFunction(() => document.querySelectorAll('.history-event').length === 5)
     assert.equal(listRequests.at(-1).limit, '5')
+    const search = page.getByRole('searchbox', { name: 'Sök händelser' })
+    await search.fill('ingen träff')
+    await search.press('Enter')
+    await page.getByText('inga sökresultat hittades', { exact: true }).waitFor()
+    await search.press('Escape')
+    assert.equal(await page.getByText('inga sökresultat hittades', { exact: true }).count(), 0)
+    await search.fill('  vatten  ')
+    await page.getByRole('button', { name: 'Sök', exact: true }).click()
+    const matches = page.getByRole('list', { name: 'Sökresultat' })
+    await matches.waitFor()
+    assert.equal(searchQuery, 'vatten')
+    assert.deepEqual(await matches.getByRole('button').allTextContents(), ['Sparad händelse 30', 'Sparad händelse 27'])
+    assert.ok((await matches.boundingBox()).x + (await matches.boundingBox()).width <= width)
+    await matches.getByRole('button').first().focus()
+    await page.keyboard.press('Enter')
+    await page.locator('.summary-screen').waitFor()
+    assert.equal(await page.locator('#summary-title').textContent(), 'Sparad händelse 30')
+    await page.getByRole('button', { name: 'Förstärkt analysförmåga – Hem' }).click()
     await page.getByLabel('Händelsetext', { exact: true }).fill('Mitt textutkast')
     if (width <= 800) await page.getByRole('button', { name: 'Visa historik', exact: true }).click()
     assert.equal(await page.getByRole('button', { name: 'Ny analys', exact: true }).count(), 0)
