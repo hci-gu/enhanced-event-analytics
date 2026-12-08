@@ -412,6 +412,36 @@ def test_configured_chat_completions(api_runtime, monkeypatch, stream, base_url,
         assert any("Water rises" in message["content"] for message in payload["messages"])
 
 
+@pytest.mark.parametrize("upstream_status,error_type,expected_status", [
+    (None, "ConnectError", 502),
+    (401, "HTTPStatusError", 502),
+    (413, "HTTPStatusError", 413),
+    (200, "KeyError", 502),
+])
+def test_chat_completion_failure_logs_safe_diagnostics(caplog, upstream_status, error_type, expected_status):
+    def fail(request):
+        if upstream_status is None:
+            raise httpx.ConnectError("private connection details", request=request)
+        return httpx.Response(upstream_status, json={"error": "private upstream details"})
+
+    engine = serving.OpenAICompatibleEngine(
+        "https://provider.invalid/v1", "private-key", transport=httpx.MockTransport(fail),
+    )
+    try:
+        with pytest.raises(workflows.WorkflowError) as error:
+            engine.generate(
+                [{"role": "user", "content": "private event"}], SimpleNamespace(model_id="test/model"),
+                max_new_tokens=64, workflow_name="title", retries=0,
+            )
+    finally:
+        asyncio.run(engine.close())
+
+    assert error.value.status_code == expected_status
+    assert f"upstream_status={upstream_status} error_type={error_type}" in caplog.text
+    assert "private" not in caplog.text
+    assert "private" not in str(error.value)
+
+
 @pytest.mark.parametrize("api_runtime", ["transformers"], indirect=True)
 def test_transformers_does_not_import_vllm(api_runtime, monkeypatch):
     original = builtins.__import__

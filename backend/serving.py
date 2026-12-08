@@ -95,8 +95,9 @@ class OpenAICompatibleEngine:
 
     def generate(self, messages, runtime: "ModelRuntime", *, max_new_tokens: int,
                  workflow_name: str, retries: int) -> str:
-        from workflows import WorkflowError
+        from workflows import WorkflowError, logger
 
+        response = None
         try:
             response = self.client.post("chat/completions", json={
                 "model": runtime.model_id,
@@ -110,9 +111,9 @@ class OpenAICompatibleEngine:
                 raise ValueError("Empty completion")
             return content
         except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError) as exc:
-            status = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else None
-            logging.getLogger("uvicorn.error.workflows").debug(
-                "LLM call workflow=%s status=failed retries=%d upstream_status=%s error_type=%s",
+            status = response.status_code if response is not None else None
+            logger.warning(
+                "OpenAI-compatible generation failed workflow=%s retries=%d upstream_status=%s error_type=%s",
                 workflow_name, retries, status, type(exc).__name__,
             )
             if status == 413:

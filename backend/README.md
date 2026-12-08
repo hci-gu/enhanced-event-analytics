@@ -109,6 +109,14 @@ loads no local generation weights in this mode. Embeddings still run locally
 on `MODEL_DEVICE`. `/health` reports `serving_engine: openai_compatible` and
 the configured model ID without contacting the upstream server.
 
+If generation fails, the backend logs the workflow, upstream HTTP status when
+available, and exception type at WARNING. A `ConnectError` without an HTTP
+status means the backend could not establish a connection. For the local
+example above, verify that the inference server is listening on port 8001
+from the backend's network environment. If the server exposes `GET /v1/models`,
+use it to check connectivity and confirm the configured model ID without
+running a completion.
+
 With `API_BASE_URL` blank, the in-process settings below apply.
 
 `SERVING_ENGINE` defaults to `transformers`; its only accepted values are
