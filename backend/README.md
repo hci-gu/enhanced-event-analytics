@@ -393,12 +393,13 @@ and return `Cache-Control: no-store`, including on errors.
 - `GET /analyses/{analysis_id}` uses the backend UUID v4 and returns the metadata,
   `original_text`, workflow-keyed `predictions`, `dates`, `dates_error`, `location`, `location_error` and a workflow
   catalog. Unknown historical workflow IDs remain present. No generation runs.
-- `POST /analyses/search` accepts `{"query":"..."}` (1–256 characters after
-  trimming) and returns `{items}` with up to five matches in descending relevance.
+- `POST /analyses/search` accepts `{"query":"...","limit":25}`. The query is 1–256
+  characters after trimming. The optional limit defaults to five and accepts
+  integers from 1 to 25. The response is `{items}` in descending relevance.
   Search compares normalized title words from PocketBase and the query embedding
   against saved source vectors in LanceDB. It combines the stronger score with
-  a 15% bonus from the weaker score. The initial semantic cutoff requires cosine
-  similarity above 0.50. Ties favor newer analyses, then higher PocketBase IDs.
+  a 15% bonus from the weaker score. Semantic matches require cosine similarity
+  above 0.65. Ties favor newer analyses, then higher PocketBase IDs.
   Records without a stored vector can match by title. An empty list means no
   match passed the relevance filters.
 

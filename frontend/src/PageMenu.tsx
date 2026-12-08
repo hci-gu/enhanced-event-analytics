@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
 import type { AnalysisState } from './analysis'
 import { canNavigate } from './navigation'
-import type { Page } from './navigation'
+import type { MenuPage } from './navigation'
 import './PageMenu.css'
 
-const pages: { id: Page; label: string }[] = [
+const pages: { id: MenuPage; label: string }[] = [
   { id: 'home', label: 'Hem' }, { id: 'status', label: 'Status' }, { id: 'summary', label: 'Sammanfattning' },
+  { id: 'search', label: 'Sök händelser' },
 ]
 
 export default function PageMenu({ page, analysis, onNavigate }: {
-  page: Page; analysis: AnalysisState | null; onNavigate: (page: Page) => void
+  page: MenuPage; analysis: AnalysisState | null; onNavigate: (page: MenuPage) => void
 }) {
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)

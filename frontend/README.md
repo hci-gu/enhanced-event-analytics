@@ -201,10 +201,11 @@ Loading failures preserve the current result; session expiry clears the workspac
 History is limited to records successfully saved by the backend's best-effort writer.
 
 Type a query in `Sök händelser`. Search starts 600 ms after the last edit.
-Press Enter or click the magnifying glass to search immediately.
-The toolbar sends the query to `POST /api/analyses/search` and shows up to five
-matches in relevance order. Selecting a result opens its saved summary. An empty
-response shows `inga sökresultat hittades`.
+The search box shows up to five suggestions. Press Enter or click the magnifying
+glass to open `/search?q=...` with up to 25 ranked results. Open `/search` directly
+or choose `Sök händelser` in the page menu to start with an empty search box.
+Both views use `POST /api/analyses/search`. Selecting a match opens its saved
+summary. An empty response shows `inga sökresultat hittades`.
 
 ## Verification and production
 
@@ -234,8 +235,8 @@ The authentication smoke check covers login errors, registration and confirmatio
 session restoration, account-created/login-failed handling, retry after outages,
 session expiry, logout during an active stream, cleared workspace state, and
 keyboard focus at desktop and narrow widths. It uses mocked auth/analysis APIs.
-The history smoke check covers search debouncing, ranking order, empty feedback, opening a
-match, five/20 history pagination, restored evidence/dates, panel
+The history smoke check covers search debouncing, the results page and direct
+URLs, ranking order, empty feedback, opening a match, five/20 history pagination, restored evidence/dates, panel
 animation/focus/scroll, draft preservation, concurrent inference navigation,
 retry after outages and session expiry at desktop and narrow widths. All APIs are mocked.
 

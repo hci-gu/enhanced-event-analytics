@@ -44,17 +44,17 @@ export async function loadHistory(cursor: string | null = null, signal?: AbortSi
   return { items: data.items.map(entry), nextCursor: data.next_cursor }
 }
 
-export async function searchAnalyses(query: string, signal: AbortSignal): Promise<HistoryEntry[]> {
+export async function searchAnalyses(query: string, signal: AbortSignal, limit = 5): Promise<HistoryEntry[]> {
   const response = await fetch('/api/analyses/search', {
     method: 'POST', credentials: 'same-origin', cache: 'no-store',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ query: query.trim() }),
+    body: JSON.stringify({ query: query.trim(), limit }),
     signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]),
   })
   if (response.status === 401) throw new SessionExpiredError()
   if (!response.ok) throw new Error('Sökningen är inte tillgänglig. Försök igen.')
   const data: unknown = await response.json()
-  if (!record(data) || !Array.isArray(data.items) || data.items.length > 5) {
+  if (!record(data) || !Array.isArray(data.items) || data.items.length > limit) {
     throw new Error('Ogiltigt söksvar.')
   }
   return data.items.map(entry)

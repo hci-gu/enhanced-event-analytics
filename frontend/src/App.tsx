@@ -5,12 +5,13 @@ import { failAnalysis, initialAnalysis } from './analysis'
 import type { AnalysisState } from './analysis'
 import AnalysisView from './AnalysisView'
 import PageMenu from './PageMenu'
-import { canSubmit, pageAfterUpdate } from './navigation'
-import type { Page } from './navigation'
+import { canSubmit, pageAfterUpdate, searchQueryFromUrl, searchUrl } from './navigation'
+import type { MenuPage, Page } from './navigation'
 import './App.css'
 import { SessionExpiredError } from './auth'
 import HistorySidebar, { HistoryToggle } from './HistorySidebar'
 import SearchWidget from './SearchWidget'
+import SearchPage from './SearchPage'
 import { loadSavedAnalysis } from './history'
 import type { SavedAnalysis } from './history'
 
@@ -21,6 +22,8 @@ function App({ onLogout, onSessionExpired }: { onLogout: () => void; onSessionEx
   const [analysis, setAnalysis] = useState<AnalysisState | null>(null)
   const [submittedText, setSubmittedText] = useState('')
   const [page, setPage] = useState<Page>('home')
+  const [searchQuery, setSearchQuery] = useState(() => searchQueryFromUrl(window.location))
+  const [searchRevision, setSearchRevision] = useState(0)
   const [healthError, setHealthError] = useState<string | null>(null)
   const [historyExpanded, setHistoryExpanded] = useState(() => !window.matchMedia('(max-width: 800px)').matches)
   const [historyVersion, setHistoryVersion] = useState(0)
@@ -39,10 +42,27 @@ function App({ onLogout, onSessionExpired }: { onLogout: () => void; onSessionEx
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const formRef = useRef<HTMLFormElement>(null)
   const focusComposer = useRef(false)
+  const showingSearch = searchQuery !== null
 
   useEffect(() => () => {
     requestController.current?.abort()
     historyController.current?.abort()
+  }, [])
+
+  useEffect(() => {
+    function restoreRoute(event: PopStateEvent) {
+      historyController.current?.abort()
+      setOpeningId(null)
+      setHistoryError(null)
+      const query = searchQueryFromUrl(window.location)
+      setSearchQuery(query)
+      if (query === null) {
+        const workspacePage = event.state?.workspacePage
+        setPage(workspacePage === 'status' || workspacePage === 'summary' ? workspacePage : 'home')
+      }
+    }
+    window.addEventListener('popstate', restoreRoute)
+    return () => window.removeEventListener('popstate', restoreRoute)
   }, [])
 
   useLayoutEffect(() => {
@@ -53,7 +73,30 @@ function App({ onLogout, onSessionExpired }: { onLogout: () => void; onSessionEx
     }
   }, [historyExpanded])
 
-  function navigate(nextPage: Page) {
+  function showWorkspace(nextPage: Page) {
+    if (searchQuery !== null) {
+      window.history.pushState({ workspacePage: nextPage }, '', '/')
+      setSearchQuery(null)
+    }
+    setPage(nextPage)
+  }
+
+  function openSearch(query: string) {
+    historyController.current?.abort()
+    setOpeningId(null)
+    setHistoryError(null)
+    if (searchQuery === null) window.history.replaceState({ workspacePage: page }, '')
+    const url = searchUrl(query)
+    if (url !== window.location.pathname + window.location.search) window.history.pushState(null, '', url)
+    setSearchQuery(query)
+    setSearchRevision((revision) => revision + 1)
+  }
+
+  function navigate(nextPage: MenuPage) {
+    if (nextPage === 'search') {
+      openSearch('')
+      return
+    }
     historyController.current?.abort()
     setOpeningId(null)
     setHistoryError(null)
@@ -61,7 +104,7 @@ function App({ onLogout, onSessionExpired }: { onLogout: () => void; onSessionEx
     if (nextPage === 'home') {
       setSavedAnalysis(null)
     }
-    setPage(nextPage)
+    showWorkspace(nextPage)
   }
 
   async function openHistory(analysisId: string) {
@@ -75,7 +118,7 @@ function App({ onLogout, onSessionExpired }: { onLogout: () => void; onSessionEx
       const saved = await loadSavedAnalysis(analysisId, controller.signal)
       if (controller.signal.aborted) return
       setSavedAnalysis(saved)
-      setPage('summary')
+      showWorkspace('summary')
       if (window.matchMedia('(max-width: 800px)').matches) setHistoryExpanded(false)
     } catch (error) {
       if (controller.signal.aborted) return
@@ -88,11 +131,11 @@ function App({ onLogout, onSessionExpired }: { onLogout: () => void; onSessionEx
   }
 
   useEffect(() => {
-    if (page === 'home' && focusComposer.current) {
+    if (page === 'home' && !showingSearch && focusComposer.current) {
       textareaRef.current?.focus()
       focusComposer.current = false
     }
-  }, [page])
+  }, [page, showingSearch])
 
   useEffect(() => {
     let active = true
@@ -129,7 +172,7 @@ function App({ onLogout, onSessionExpired }: { onLogout: () => void; onSessionEx
     const observer = new ResizeObserver(resizeTextarea)
     observer.observe(form)
     return () => observer.disconnect()
-  }, [text, page])
+  }, [text, page, showingSearch])
 
   async function analyzeEvent(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -211,8 +254,8 @@ function App({ onLogout, onSessionExpired }: { onLogout: () => void; onSessionEx
           <span>Förstärkt analysförmåga</span>
         </button>
         <div className="toolbar-controls">
-          <SearchWidget onOpen={(id) => void openHistory(id)} onSessionExpired={onSessionExpired} />
-          <PageMenu page={page} analysis={visibleAnalysis} onNavigate={navigate} />
+          {searchQuery === null && <SearchWidget onSearch={openSearch} onOpen={(id) => void openHistory(id)} onSessionExpired={onSessionExpired} />}
+          <PageMenu page={searchQuery === null ? page : 'search'} analysis={visibleAnalysis} onNavigate={navigate} />
           <button type="button" className="text-action logout-action" onClick={() => {
             requestController.current?.abort()
             onLogout()
@@ -226,14 +269,17 @@ function App({ onLogout, onSessionExpired }: { onLogout: () => void; onSessionEx
         }
       }}>
         <HistorySidebar expanded={historyExpanded} refreshKey={historyVersion}
-          selectedId={page === 'home' ? null : visibleAnalysis?.analysisId ?? null} openingId={openingId}
+          selectedId={searchQuery !== null || page === 'home' ? null : visibleAnalysis?.analysisId ?? null} openingId={openingId}
           onOpen={(id) => void openHistory(id)} onSessionExpired={onSessionExpired}
           toggle={historyExpanded ? <HistoryToggle expanded onToggle={() => setHistoryExpanded(false)} buttonRef={expandedToggle} /> : null} />
         <div className="workspace-main">
           <div className="workspace-tools">{!historyExpanded && <HistoryToggle expanded={false}
             onToggle={() => setHistoryExpanded(true)} buttonRef={collapsedToggle} />}</div>
           {historyError && <p className="history-open-error" role="alert">{historyError}</p>}
-          {page !== 'home' && visibleAnalysis ? (
+          {searchQuery !== null ? (
+            <SearchPage key={searchQuery} query={searchQuery} revision={searchRevision} openingId={openingId}
+              onSearch={openSearch} onOpen={(id) => void openHistory(id)} onSessionExpired={onSessionExpired} />
+          ) : page !== 'home' && visibleAnalysis ? (
             <AnalysisView key={visibleAnalysis.analysisId} analysis={visibleAnalysis} text={visibleText} page={page} onNewAnalysis={startNewAnalysis} />
           ) : (
             <section className="event-section" aria-labelledby="homepage-title">

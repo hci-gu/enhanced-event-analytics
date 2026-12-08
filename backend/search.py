@@ -14,15 +14,17 @@ from history import HistoryItem, read_records
 
 router = APIRouter(prefix="/analyses", tags=["Search"])
 logger = logging.getLogger("uvicorn.error.search")
-RESULT_LIMIT = 5
+DEFAULT_RESULT_LIMIT = 5
+MAX_RESULT_LIMIT = 25
 TITLE_PAGE_SIZE = 200
-MAX_COSINE_DISTANCE = 0.50
+MIN_COSINE_SIMILARITY = 0.65
 STOP_WORDS = frozenset("att av de den det ett en för hur i med när och om på som till vad var vid är".split())
 
 
 class SearchQuery(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
     query: str = Field(min_length=1, max_length=256)
+    limit: int = Field(default=DEFAULT_RESULT_LIMIT, ge=1, le=MAX_RESULT_LIMIT, strict=True)
 
 
 class SearchResults(BaseModel):
@@ -79,7 +81,9 @@ def search_analyses(payload: SearchQuery, request: Request, response: Response,
     state = request.app.state
     try:
         vector = state.embedding_executor.submit(embed_query, payload.query, state.embedding_runtime).result()
-        hits = state.vector_storage.search_owned(vector, user.id, None, max_distance=MAX_COSINE_DISTANCE)
+        hits = state.vector_storage.search_owned(
+            vector, user.id, None, max_distance=1.0 - MIN_COSINE_SIMILARITY,
+        )
     except Exception as exc:
         logger.warning("Semantic search failed (error_type=%s)", type(exc).__name__)
         raise HTTPException(503, "Sökningen är inte tillgänglig. Försök igen.") from None
@@ -94,4 +98,4 @@ def search_analyses(payload: SearchQuery, request: Request, response: Response,
         if score > 0:
             ranked.append((score, analysis))
     ranked.sort(key=lambda hit: (hit[0], hit[1].created, hit[1].id), reverse=True)
-    return SearchResults(items=[analysis for _, analysis in ranked[:RESULT_LIMIT]])
+    return SearchResults(items=[analysis for _, analysis in ranked[:payload.limit]])

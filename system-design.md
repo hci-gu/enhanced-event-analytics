@@ -10,7 +10,8 @@ outages show retry feedback. Logout/session expiry clear workspace state and abo
 active frontend requests. The history sidebar and toolbar search reopen the
 signed-in user's completed analyses. `POST /analyses/search` combines title
 keyword matches from PocketBase with cosine similarity on source embeddings
-in LanceDB and returns up to five ranked matches.
+in LanceDB. The toolbar requests up to five suggestions after 600 ms. Submitting
+opens `/search?q=...` with up to 25 ranked matches, and `/search` opens an empty form.
 The TypeScript React homepage includes an event textbox and analysis submission. The browser calls
 `POST /api/analyze-event/stream`; the development/preview proxy forwards this to the
 backend's `/analyze-event/stream` using `VITE_API_URL`. Production requires the same proxy

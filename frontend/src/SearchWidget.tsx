@@ -7,10 +7,11 @@ import type { HistoryEntry } from './history'
 type SearchState = { status: 'loading' | 'error' } | { status: 'complete'; items: HistoryEntry[] }
 const SEARCH_DEBOUNCE_MS = 600
 
-export default function SearchWidget({ onOpen, onSessionExpired }: {
-  onOpen: (analysisId: string) => void; onSessionExpired: () => void
+export default function SearchWidget({ initialQuery = '', autoFocus = false, onSearch, onOpen, onSessionExpired }: {
+  initialQuery?: string; autoFocus?: boolean
+  onSearch: (query: string) => void; onOpen: (analysisId: string) => void; onSessionExpired: () => void
 }) {
-  const [query, setQuery] = useState('')
+  const [query, setQuery] = useState(initialQuery)
   const [result, setResult] = useState<SearchState | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const request = useRef<AbortController | null>(null)
@@ -58,7 +59,10 @@ export default function SearchWidget({ onOpen, onSessionExpired }: {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    void runSearch(query)
+    const text = query.trim()
+    if (!text) return
+    closeResults()
+    onSearch(text)
   }
 
   const items = result?.status === 'complete' ? result.items : []
@@ -84,7 +88,7 @@ export default function SearchWidget({ onOpen, onSessionExpired }: {
           </svg>
         </button>
         <input ref={inputRef} type="search" aria-label="Sök händelser" placeholder="Sök händelser…"
-          value={query} maxLength={256} onChange={(event) => changeQuery(event.target.value)} />
+          autoFocus={autoFocus} value={query} maxLength={256} onChange={(event) => changeQuery(event.target.value)} />
       </form>
       <div className={result ? 'search-results' : 'visually-hidden'}>
         <p role="status" className={items.length ? 'visually-hidden' : 'search-message'}>{message}</p>

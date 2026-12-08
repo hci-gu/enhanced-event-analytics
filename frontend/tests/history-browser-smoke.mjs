@@ -29,6 +29,8 @@ let stream
 let analysisRequests = 0
 let listRequests = []
 let searchQueries = []
+const rankedMatches = [29, 26, 24, 22, 20, 18, 16].map((index) => records[index])
+const matchingQuery = 'vatten & översvämning'
 const server = createServer(async (request, response) => {
   const url = new URL(request.url, 'http://localhost')
   const json = (body, status = 200) => {
@@ -40,9 +42,10 @@ const server = createServer(async (request, response) => {
   if (url.pathname === '/api/analyses/search' && request.method === 'POST') {
     let body = ''
     for await (const chunk of request) body += chunk
-    const query = JSON.parse(body).query
-    searchQueries.push(query)
-    return json({ items: query === 'vatten' ? [records[29], records[26]] : [] })
+    const { query, limit } = JSON.parse(body)
+    searchQueries.push({ query, limit })
+    const matches = query === 'vatten' || query === matchingQuery ? rankedMatches : []
+    return json({ items: matches.slice(0, limit) })
   }
   if (url.pathname === '/api/analyses') {
     listRequests.push(Object.fromEntries(url.searchParams))
@@ -65,7 +68,7 @@ const server = createServer(async (request, response) => {
     return
   }
   try {
-    const path = resolve(directory, url.pathname === '/' ? 'index.html' : `.${url.pathname}`)
+    const path = resolve(directory, ['/', '/search'].includes(url.pathname) ? 'index.html' : `.${url.pathname}`)
     if (!path.startsWith(directory + sep)) throw new Error('Invalid path')
     response.setHeader('Content-Type', path.endsWith('.js') ? 'text/javascript' : path.endsWith('.css') ? 'text/css' : 'text/html')
     response.end(await readFile(path))
@@ -85,7 +88,8 @@ try {
     page.on('pageerror', (error) => errors.push(error.message))
     listRequests = []
     searchQueries = []
-    await page.goto(`http://127.0.0.1:${server.address().port}`)
+    const baseUrl = `http://127.0.0.1:${server.address().port}`
+    await page.goto(baseUrl)
     await page.locator('#homepage-title').waitFor()
     await page.waitForFunction(() => document.querySelectorAll('.history-event').length === 5)
     assert.equal(listRequests.at(-1).limit, '5')
@@ -101,7 +105,10 @@ try {
     const autoResponse = page.waitForResponse('**/api/analyses/search')
     await page.clock.runFor(1)
     await autoResponse
-    assert.deepEqual(searchQueries, ['vatten'])
+    assert.deepEqual(searchQueries, [{ query: 'vatten', limit: 5 }])
+    const suggestions = page.locator('.search-results').getByRole('button')
+    await suggestions.last().waitFor()
+    assert.deepEqual(await suggestions.allTextContents(), rankedMatches.slice(0, 5).map((item) => item.title))
 
     await search.fill('avbryt')
     await search.press('Escape')
@@ -109,29 +116,50 @@ try {
     await search.fill('')
     await page.clock.runFor(600)
     assert.equal(await page.locator('.search-results').count(), 0)
-    assert.deepEqual(searchQueries, ['vatten'])
+    assert.equal(searchQueries.length, 1)
 
     await search.fill('ingen träff')
     const manualResponse = page.waitForResponse('**/api/analyses/search')
     await search.press('Enter')
     await manualResponse
     await page.clock.runFor(600)
-    assert.deepEqual(searchQueries, ['vatten', 'ingen träff'])
+    assert.deepEqual(searchQueries.slice(1), [{ query: 'ingen träff', limit: 25 }])
     await page.clock.resume()
+    await page.waitForURL('**/search?q=ingen+tr%C3%A4ff')
     await page.getByText('inga sökresultat hittades', { exact: true }).waitFor()
-    await search.press('Escape')
-    assert.equal(await page.getByText('inga sökresultat hittades', { exact: true }).count(), 0)
-    await search.fill('  vatten  ')
+    await page.goBack()
+    await page.locator('#homepage-title').waitFor()
+
+    await search.fill(`  ${matchingQuery}  `)
     await page.getByRole('button', { name: 'Sök', exact: true }).click()
-    const matches = page.getByRole('list', { name: 'Sökresultat' })
+    const matches = page.locator('.search-page-results').getByRole('list', { name: 'Sökresultat' })
     await matches.waitFor()
-    assert.equal(searchQueries.at(-1), 'vatten')
-    assert.deepEqual(await matches.getByRole('button').allTextContents(), ['Sparad händelse 30', 'Sparad händelse 27'])
+    assert.equal(new URL(page.url()).pathname, '/search')
+    assert.equal(new URL(page.url()).searchParams.get('q'), matchingQuery)
+    assert.deepEqual(searchQueries.at(-1), { query: matchingQuery, limit: 25 })
+    assert.equal(await search.inputValue(), matchingQuery)
+    assert.deepEqual(await matches.locator('button span').allTextContents(), rankedMatches.map((item) => item.title))
     assert.ok((await matches.boundingBox()).x + (await matches.boundingBox()).width <= width)
-    await matches.getByRole('button').first().focus()
+    await matches.getByRole('button').last().focus()
     await page.keyboard.press('Enter')
     await page.locator('.summary-screen').waitFor()
-    assert.equal(await page.locator('#summary-title').textContent(), 'Sparad händelse 30')
+    assert.equal(await page.locator('#summary-title').textContent(), rankedMatches.at(-1).title)
+    await page.goBack()
+    await matches.waitFor()
+    await page.goBack()
+    await page.locator('#homepage-title').waitFor()
+    await page.goForward()
+    await matches.waitFor()
+    await page.reload()
+    await matches.waitFor()
+
+    await page.goto(`${baseUrl}/search`)
+    await page.getByRole('heading', { name: 'Sök händelser', exact: true }).waitFor()
+    assert.equal(await search.inputValue(), '')
+    assert.equal(await matches.count(), 0)
+    await search.fill('vatten')
+    await search.press('Enter')
+    await matches.waitFor()
     await page.getByRole('button', { name: 'Förstärkt analysförmåga – Hem' }).click()
     await page.getByLabel('Händelsetext', { exact: true }).fill('Mitt textutkast')
     if (width <= 800) await page.getByRole('button', { name: 'Visa historik', exact: true }).click()
