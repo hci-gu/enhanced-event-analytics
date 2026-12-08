@@ -40,6 +40,7 @@ from persistence import AnalysisPersistence, create_pocketbase_client
 from vector_storage import VectorStorage, create_vector_storage
 from auth import UserSession, require_origin, require_user, router as auth_router
 from history import router as history_router
+from search import router as search_router
 from serving import GenerationEngine, OpenAICompatibleEngine, TransformersEngine, VllmSettings, create_vllm_engine, load_serving_engine
 
 
@@ -54,6 +55,7 @@ def configure_logging() -> None:
         "uvicorn", "uvicorn.error", "uvicorn.access",
         "uvicorn.error.app", "uvicorn.error.workflows", "uvicorn.error.embeddings", "uvicorn.error.persistence",
         "uvicorn.error.vector_storage", "uvicorn.error.locations",
+        "uvicorn.error.search",
     ):
         logging.getLogger(name).setLevel(level)
 
@@ -255,6 +257,7 @@ async def model_lifespan(app: FastAPI):
 
 app = FastAPI(title="Enhanced Event Analytics", lifespan=lifespan)
 app.include_router(auth_router)
+app.include_router(search_router)
 app.include_router(history_router)
 
 

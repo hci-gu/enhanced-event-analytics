@@ -1,8 +1,8 @@
 # Editorial analysis workspace
 
-React and TypeScript workspace with Swedish labels. Search accepts text but does
-not submit or display results yet. Analysera sends trimmed event text to the API
-and immediately opens a live workflow status screen.
+React and TypeScript workspace with Swedish labels. The toolbar searches saved
+events. Analysera sends trimmed event text to the API and immediately opens a live
+workflow status screen.
 
 The entry screen first calls `GET /api/auth/session`. A verified session opens Hem;
 401 opens the login form, and connection failures show a retry state without
@@ -199,7 +199,11 @@ completion refreshes the history but does not replace an open historical result.
 List/detail requests are abortable, time out after ten seconds and use no-store.
 Loading failures preserve the current result; session expiry clears the workspace.
 History is limited to records successfully saved by the backend's best-effort writer.
-Search results remain unimplemented.
+
+Enter a query in `Sök händelser` and press Enter or click the magnifying glass.
+The toolbar sends the query to `POST /api/analyses/search` and shows up to five
+matches in relevance order. Selecting a result opens its saved summary. An empty
+response shows `inga sökresultat hittades`.
 
 ## Verification and production
 
@@ -229,7 +233,8 @@ The authentication smoke check covers login errors, registration and confirmatio
 session restoration, account-created/login-failed handling, retry after outages,
 session expiry, logout during an active stream, cleared workspace state, and
 keyboard focus at desktop and narrow widths. It uses mocked auth/analysis APIs.
-The history smoke check covers five/20 pagination, restored evidence/dates, panel
+The history smoke check covers search ranking order, empty feedback, opening a
+match, five/20 history pagination, restored evidence/dates, panel
 animation/focus/scroll, draft preservation, concurrent inference navigation,
 retry after outages and session expiry at desktop and narrow widths. All APIs are mocked.
 
@@ -245,8 +250,9 @@ quotes, stream validation, and selection state. Summary markup tests cover
 accessible highlights, registry order, missing evidence, and safe text rendering.
 Run `pnpm build` before `pnpm test` so preview has a production build to serve.
 
-For manual verification, check desktop/mobile layouts and keyboard focus. Search
-should accept text without navigating on Enter. Blank event text must disable
+For manual verification, check desktop/mobile layouts and keyboard focus. Enter
+should submit a search, and selecting a match should open the saved summary.
+Blank event text must disable
 Analysera. Verify immediate status-screen transition, sequential progress, matched
 names, empty results, retained partial results after failure, hidden progress after
 success, expandable rows and internal scrolling. Keyboard focus moves to the status

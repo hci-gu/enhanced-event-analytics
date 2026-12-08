@@ -10,12 +10,12 @@ import type { Page } from './navigation'
 import './App.css'
 import { SessionExpiredError } from './auth'
 import HistorySidebar, { HistoryToggle } from './HistorySidebar'
+import SearchWidget from './SearchWidget'
 import { loadSavedAnalysis } from './history'
 import type { SavedAnalysis } from './history'
 
 function App({ onLogout, onSessionExpired }: { onLogout: () => void; onSessionExpired: () => void }) {
   const [text, setText] = useState('')
-  const [search, setSearch] = useState('')
   const [keyboardFocus, setKeyboardFocus] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
   const [analysis, setAnalysis] = useState<AnalysisState | null>(null)
@@ -211,21 +211,7 @@ function App({ onLogout, onSessionExpired }: { onLogout: () => void; onSessionEx
           <span>Förstärkt analysförmåga</span>
         </button>
         <div className="toolbar-controls">
-          <div className="search-row">
-            <label className="search-widget">
-              <span className="visually-hidden">Sök händelser</span>
-              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                <circle cx="10.5" cy="10.5" r="6.5" />
-                <path d="m16 16 5 5" />
-              </svg>
-              <input
-                type="search"
-                placeholder="Sök händelser…"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-              />
-            </label>
-          </div>
+          <SearchWidget onOpen={(id) => void openHistory(id)} onSessionExpired={onSessionExpired} />
           <PageMenu page={page} analysis={visibleAnalysis} onNavigate={navigate} />
           <button type="button" className="text-action logout-action" onClick={() => {
             requestController.current?.abort()

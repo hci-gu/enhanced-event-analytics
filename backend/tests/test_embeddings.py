@@ -74,6 +74,14 @@ def test_masked_pooling_and_inference_mode():
     assert tokenizer.call_args.args == ("title: none | text: Text",)
 
 
+def test_query_embedding_uses_retrieval_prompt():
+    inputs = BatchEncoding({"input_ids": torch.tensor([[1]]), "attention_mask": torch.tensor([[1]])})
+    tokenizer = Mock(return_value=inputs)
+    runtime = embeddings.EmbeddingRuntime(tokenizer, Mock(side_effect=lambda **inputs: output_for(inputs)), "cpu")
+    assert embeddings.embed_query("strömavbrott", runtime)[:2] == pytest.approx([0.6, 0.8])
+    assert tokenizer.call_args.args == ("task: search result | query: strömavbrott",)
+
+
 @pytest.mark.parametrize("kind", ["nan", "inf", "zero", "wrong_dimension", "inference"])
 def test_invalid_vectors_and_inference_errors(tokenizer, kind, caplog):
     def infer(**inputs):

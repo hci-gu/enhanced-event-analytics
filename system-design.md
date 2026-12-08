@@ -7,10 +7,11 @@ An authentication gate restores the backend-managed HttpOnly session before
 mounting the workspace. Logged-out users see an Editorial email/password form;
 public registration adds password confirmation and signs in immediately. Session
 outages show retry feedback. Logout/session expiry clear workspace state and abort
-active frontend requests. A per-user history sidebar reopens completed analyses;
-search remains future work.
-TypeScript React homepage with an event textbox, analysis submission, and a
-search input (search results are not implemented). The browser calls
+active frontend requests. The history sidebar and toolbar search reopen the
+signed-in user's completed analyses. `POST /analyses/search` combines title
+keyword matches from PocketBase with cosine similarity on source embeddings
+in LanceDB and returns up to five ranked matches.
+The TypeScript React homepage includes an event textbox and analysis submission. The browser calls
 `POST /api/analyze-event/stream`; the development/preview proxy forwards this to the
 backend's `/analyze-event/stream` using `VITE_API_URL`. Production requires the same proxy
 rewrite. Shared colors are configurable in `frontend/src/colors.css`.
@@ -136,9 +137,8 @@ with `embedding: null` and a structured 502 embedding error. Analysis failures
 retain existing terminal behavior. Queued embedding work is cancelled on failure
 or stream closure; running inference may finish and still persist its vector.
 Shutdown waits for active embedding work before releasing the runtimes.
-The frontend accepts but does not retain these additional fields. Vector
-persistence is implemented; public related-event search, clustering, and graph
-storage remain future work.
+The frontend accepts but does not retain these additional fields. Clustering and
+graph storage remain future work.
 
 LanceDB runs inside the backend process alongside local PocketBase. Startup opens
 the database before loading models and fails on invalid storage or table schema;
@@ -158,10 +158,10 @@ API responses; the two databases have no atomic transaction, retry queue or
 historical backfill. The table is dedicated to the current EmbeddingGemma2
 document model; changing models requires explicit migration/separation.
 
-An internal owner-required search prefilters `created_by` before exact cosine
-search and returns analysis IDs/distances; no approximate vector index or public
-search/retrieval endpoint is added. Future text retrieval must check ownership
-again. Back up both databases together with their writers stopped or coordinated
+LanceDB prefilters `created_by` before exact cosine search and returns analysis IDs
+and distances. The endpoint joins these hits to the signed-in user's completed
+PocketBase records and combines their title and similarity scores. Back up both
+databases together with their writers stopped or coordinated
 filesystem snapshots; see [storage setup](backend/README.md#lancedb-vector-storage).
 
 `workflows.py` defines independent workflow functions and the `WORKFLOWS` registry.

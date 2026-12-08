@@ -1,4 +1,4 @@
-"""Text-only document embeddings, independent of the analysis model lock."""
+"""Text-only document and query embeddings, independent of the analysis model lock."""
 
 import logging
 from _thread import LockType
@@ -15,6 +15,7 @@ MODEL_ID = "google/embeddinggemma-2"
 MAX_INPUT_TOKENS = 8192
 DIMENSIONS = 768
 DOCUMENT_PREFIX = "title: none | text: "
+QUERY_PREFIX = "task: search result | query: "
 logger = logging.getLogger("uvicorn.error.embeddings")
 
 
@@ -57,9 +58,17 @@ def load_embedding_runtime(device: str) -> EmbeddingRuntime:
 
 
 def embed_document(text: str, runtime: EmbeddingRuntime) -> dict[str, Any]:
+    return _embed(DOCUMENT_PREFIX + text, runtime, task="document")
+
+
+def embed_query(text: str, runtime: EmbeddingRuntime) -> list[float]:
+    return _embed(QUERY_PREFIX + text, runtime, task="query")["vector"]
+
+
+def _embed(prompt: str, runtime: EmbeddingRuntime, *, task: str) -> dict[str, Any]:
     try:
         inputs = runtime.tokenizer(
-            DOCUMENT_PREFIX + text, add_special_tokens=True, truncation=False,
+            prompt, add_special_tokens=True, truncation=False,
             return_attention_mask=True, return_token_type_ids=False, return_tensors="pt", verbose=False,
         )
         input_tokens = inputs["input_ids"].shape[-1]
@@ -67,7 +76,7 @@ def embed_document(text: str, runtime: EmbeddingRuntime) -> dict[str, Any]:
             # Use the tokenizer's normal encoding path so fast-tokenizer postprocessors
             # retain BOS/EOS and any other model-specific special tokens.
             inputs = runtime.tokenizer(
-                DOCUMENT_PREFIX + text, add_special_tokens=True, truncation=True,
+                prompt, add_special_tokens=True, truncation=True,
                 max_length=MAX_INPUT_TOKENS, return_attention_mask=True,
                 return_token_type_ids=False, return_tensors="pt", verbose=False,
             )
@@ -105,7 +114,7 @@ def embed_document(text: str, runtime: EmbeddingRuntime) -> dict[str, Any]:
                     logger.debug("Embedding embedding_seconds=%.6f status=%s", perf_counter() - started, status)
             values = vector[0].cpu().tolist()
         return {
-            "vector": values, "model_id": runtime.model_id, "task": "document",
+            "vector": values, "model_id": runtime.model_id, "task": task,
             "dimensions": DIMENSIONS, "normalized": True, "truncated": truncated,
             "input_tokens": input_tokens, "embedded_tokens": embedded_tokens,
         }

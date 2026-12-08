@@ -9,14 +9,14 @@
     linear-gradient(90deg, rgb(221 215 202 / 40%) 1px, transparent 1px);
   background-size: 40px 40px;
 }
-.search-row { min-width: 0; }
+.search-row { position: relative; min-width: 0; }
 .search-widget {
   display: flex;
   align-items: center;
   gap: 12px;
   width: 240px;
   max-width: 100%;
-  padding: 8px 12px;
+  padding: 0 12px 0 4px;
   border-bottom: 1px solid var(--border-color);
   color: var(--workflow-muted-text);
 }
@@ -28,6 +28,19 @@
   stroke-width: 1.5;
   stroke-linecap: round;
 }
+.search-submit {
+  display: grid;
+  place-items: center;
+  flex: 0 0 28px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--primary-color);
+  cursor: pointer;
+}
+.search-submit:disabled { color: inherit; cursor: default; }
+.search-submit:hover:not(:disabled) { background: var(--result-active-background); }
 .search-widget input {
   width: 100%;
   min-width: 0;
@@ -39,6 +52,35 @@
 }
 .search-widget input::placeholder { color: var(--search-placeholder); opacity: 1; }
 .search-widget:focus-within { border-color: var(--focus-color); }
+.search-results {
+  position: absolute;
+  z-index: 1;
+  top: calc(100% + 4px);
+  inset-inline-start: 0;
+  width: min(320px, calc(100vw - 32px));
+  max-height: 50dvh;
+  overflow: auto;
+  border: 1px solid var(--border-color);
+  background: var(--results-panel-background);
+  box-shadow: 4px 4px 0 var(--widget-shadow-color);
+  font-size: 14px;
+}
+.search-results ol { margin: 0; padding: 0; list-style: none; }
+.search-results li + li { border-top: 1px solid var(--border-color); }
+.search-results button {
+  display: block;
+  width: 100%;
+  padding: 12px 14px;
+  border: 0;
+  background: transparent;
+  color: var(--text-color);
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.search-results button:hover, .search-results button:focus-visible { background: var(--result-active-background); }
+.search-results button:focus-visible { outline-offset: -2px; }
+.search-message { margin: 0; padding: 12px 14px; }
 .search-widget input:focus, .event-widget textarea:focus { outline: none; }
 .homepage[data-keyboard-focus='true'] input:focus-visible,
 .homepage[data-keyboard-focus='true'] textarea:focus-visible {
